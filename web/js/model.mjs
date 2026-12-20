@@ -197,7 +197,6 @@ export const SCALES = ["linear", "log"];
  * Encode control values for the URL fragment (`#midpoint=2031&…`); only non-preset values, and
  * the y scales the reader chose (`scale-wages=log`).
  */
-
 export function encodeState(presetId, chainId, values, presetValues, scales = {}) {
   const q = new URLSearchParams();
   q.set("preset", presetId);

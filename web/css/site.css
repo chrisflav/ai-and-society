@@ -127,10 +127,10 @@ button:hover { border-color: var(--ink-2); }
 .info-popover p { margin: 0 0 0.4rem; }
 .chart-subtitle { font-size: 0.82rem; color: var(--ink-muted); }
 .chart figcaption.has-toggle { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 0.5rem; }
-.chart figcaption.has-toggle > span { grid-column: 1; }
+.chart figcaption.has-toggle > .chart-head, .chart figcaption.has-toggle > span { grid-column: 1; }
 .scale-toggle { grid-column: 2; grid-row: 1 / span 2; align-self: start; font-size: 0.8rem; padding: 0.2rem 0.5rem; }
 .scale-toggle[aria-pressed="true"] { background: var(--ink); color: var(--page); border-color: var(--ink); }
-.scale-toggle:disabled { cursor: not-allowed; opacity: 0.55; }
+.scale-toggle[aria-disabled="true"] { cursor: not-allowed; opacity: 0.55; }
 .chart-note { font-size: 0.8rem; color: var(--ink-2); }
 .legend { list-style: none; margin: 0.4rem 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; font-size: 0.8rem; color: var(--ink-2); }
 .legend li { display: flex; align-items: center; gap: 0.3rem; }

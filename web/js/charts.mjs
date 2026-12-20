@@ -37,7 +37,9 @@ export function ticks(lo, hi, n = 5) {
 
 /**
  * Ticks for a logarithmic axis over [lo, hi] (lo > 0): 1, 2, 5, 10, 20, … when that gives at most
- * seven, else powers of ten (every second, third, … decade when there are more than seven).
+ * seven, else powers of ten (every second, third, … decade when there are more than seven). A
+ * range too narrow for two of 1, 2, 5, 10, … gets linear ticks, which look the same on a log axis
+ * spanning less than a decade.
  */
 export function logTicks(lo, hi) {
   const k0 = Math.floor(Math.log10(lo)) - 1, k1 = Math.ceil(Math.log10(hi)) + 1;
@@ -53,7 +55,9 @@ export function logTicks(lo, hi) {
     const every = Math.ceil(powers.length / 7);
     return powers.filter((_, i) => i % every === 0);
   }
-  return [lo, hi].map((v) => Number(v.toPrecision(2)));
+  // Drop ticks whose labels would coincide.
+  const labels = new Set();
+  return ticks(lo, hi, 4).filter((t) => t > 0 && !labels.has(logTickLabel(t)) && labels.add(logTickLabel(t)));
 }
 
 const SUPERSCRIPT = { "-": "⁻", 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹" };
@@ -73,8 +77,9 @@ export const AUTO_LOG_SPAN = 1.5;
 /**
  * The y scale a line chart draws for `values` when `requested` is "linear", "log" or "auto".
  * Log needs every value to be positive; otherwise the chart falls back to linear and `fallback`
- * says that log was asked for. "auto" is log when the values span more than `AUTO_LOG_SPAN`
- * orders of magnitude, else linear.
+ * says that log was asked for although some value is zero or negative. Missing values (NaN) are
+ * ignored; with no finite value at all log is not possible but there is no fallback either.
+ * "auto" is log when the values span more than `AUTO_LOG_SPAN` orders of magnitude, else linear.
  */
 export function resolveScale(values, requested = "linear") {
   const finite = values.filter(Number.isFinite);
@@ -84,7 +89,9 @@ export function resolveScale(values, requested = "linear") {
     const span = logPossible ? Math.log10(Math.max(...finite) / Math.min(...finite)) : 0;
     wanted = span > AUTO_LOG_SPAN ? "log" : "linear";
   }
-  if (wanted === "log" && !logPossible) return { scale: "linear", logPossible, fallback: requested === "log" };
+  if (wanted === "log" && !logPossible) {
+    return { scale: "linear", logPossible, fallback: requested === "log" && finite.length > 0 };
+  }
   return { scale: wanted === "log" ? "log" : "linear", logPossible, fallback: false };
 }
 
@@ -295,6 +302,17 @@ function crosshair(svg, plot, tip, xs, x, h, rowsAt, title) {
   svg.addEventListener("blur", hide);
 }
 
+let noteCount = 0;
+
+/** Why a line chart cannot offer a logarithmic scale, or "" when it can. */
+function scaleNote(values, resolved) {
+  if (resolved.logPossible) return "";
+  if (!values.some(Number.isFinite)) return "No data to show.";
+  return resolved.fallback
+    ? "Some values are zero or negative, so the linear scale is shown instead of the logarithmic one."
+    : "Logarithmic scale not available: some values are zero or negative.";
+}
+
 /**
  * Line chart. `spec`: {title, subtitle, yFormat, yZero, yScale, scaleToggle, onScaleChange,
  * series: [{label, color, style, points}]} where `points` is `[[x, y]]` and `style` is "solid",
@@ -314,8 +332,11 @@ export function lineChart(container, spec) {
     cap.classList.add("has-toggle");
     sub = subtitle ?? html("span", { class: "chart-subtitle" }, cap);
     button = html("button", { type: "button", class: "scale-toggle" }, cap, "Log scale");
-    note = html("span", { class: "chart-note", role: "status" }, cap);
+    // The note is plain text in the caption, read with the button through aria-describedby. It
+    // is not a live region: it only changes when the whole chart is rebuilt with new data.
+    note = html("span", { class: "chart-note", id: `chart-note-${++noteCount}` }, cap);
     button.addEventListener("click", () => {
+      if (!resolved.logPossible) return;
       requested = resolved.scale === "log" ? "linear" : "log";
       resolved = resolveScale(values, requested);
       update();
@@ -328,11 +349,13 @@ export function lineChart(container, spec) {
     const name = resolved.scale === "log" ? "logarithmic scale" : "linear scale";
     sub.textContent = spec.subtitle ? `${spec.subtitle}, ${name}` : `${name[0].toUpperCase()}${name.slice(1)}`;
     button.setAttribute("aria-pressed", String(resolved.scale === "log"));
-    button.disabled = !resolved.logPossible;
-    button.title = resolved.logPossible ? "" : "Not available: some values are zero or negative";
-    note.textContent = resolved.fallback
-      ? "Some values are zero or negative, so the linear scale is shown instead of the logarithmic one." : "";
-    note.hidden = !resolved.fallback;
+    // aria-disabled rather than disabled keeps the button focusable, so the reason can be read.
+    if (resolved.logPossible) button.removeAttribute("aria-disabled");
+    else button.setAttribute("aria-disabled", "true");
+    note.textContent = scaleNote(values, resolved);
+    note.hidden = !note.textContent;
+    if (note.hidden) button.removeAttribute("aria-describedby");
+    else button.setAttribute("aria-describedby", note.id);
   };
   update();
   const draw = () => {

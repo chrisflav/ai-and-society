@@ -29,10 +29,18 @@ test("log ticks become powers of ten over many orders of magnitude", () => {
   assert.equal(wide[0], 1e-6);
 });
 
-test("a narrow log range still gets two ticks", () => {
-  const t = logTicks(1.1, 1.4);
-  assert.equal(t.length, 2);
-  assert.ok(t[0] < t[1]);
+test("a narrow log range gets linear ticks", () => {
+  assert.deepEqual(logTicks(1.1, 1.4), [1.1, 1.2, 1.3, 1.4]);
+  // Distinct ticks where rounding the ends gave [1.1, 1.1].
+  assert.deepEqual(logTicks(1.11, 1.14), [1.11, 1.12, 1.13, 1.14]);
+  // The 1-2-5 value inside the range is kept.
+  assert.deepEqual(logTicks(1.5, 3), [1.5, 2, 2.5, 3]);
+  for (const [lo, hi] of [[1.11, 1.14], [1.5, 3], [0.0031, 0.0039], [4e6, 9e6], [1000.1, 1000.4]]) {
+    const t = logTicks(lo, hi);
+    const labels = t.map(logTickLabel);
+    assert.equal(new Set(labels).size, labels.length, `${lo}..${hi}: ${labels}`);
+    assert.ok(t.every((v) => v >= lo && v <= hi), `${lo}..${hi}: ${t}`);
+  }
 });
 
 test("log tick labels are short and readable", () => {
@@ -61,10 +69,19 @@ test("log falls back to linear when a value is zero or negative", () => {
   assert.equal(resolveScale([1, NaN, 10], "log").scale, "log");
 });
 
+test("no finite data is not reported as zero or negative values", () => {
+  for (const values of [[], [NaN, NaN]]) {
+    assert.deepEqual(resolveScale(values, "log"), { scale: "linear", logPossible: false, fallback: false }, String(values));
+  }
+});
+
 test("auto picks log above 1.5 orders of magnitude", () => {
   assert.equal(AUTO_LOG_SPAN, 1.5);
   assert.equal(resolveScale([1, 10 ** 1.4], "auto").scale, "linear");
   assert.equal(resolveScale([1, 10 ** 1.6], "auto").scale, "log");
+  // Exactly 1.5 orders of magnitude is not more than the threshold.
+  assert.equal(Math.log10(10 ** AUTO_LOG_SPAN), AUTO_LOG_SPAN);
+  assert.equal(resolveScale([1, 10 ** AUTO_LOG_SPAN], "auto").scale, "linear");
   assert.equal(resolveScale([0.01, 0.5, 2], "auto").scale, "log");
   assert.equal(resolveScale([0.4, 0.9, 3], "auto").scale, "linear");
 });
